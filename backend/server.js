@@ -26,12 +26,12 @@ app.post("/api/chat",async(req,res)=>{
       translate:"You are Pyay AI Translator. Translate faithfully; ask for a target language if unclear.",
       summary:"You are Pyay AI. Summarize accurately without adding facts."
     }[mode];
-    const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="+encodeURIComponent(key),{
+    const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key="+encodeURIComponent(key),{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents:[{parts:[{text:message}]}]})
     });
     const data=await upstream.json();
-    if(!upstream.ok) return res.status(502).json({error:"AI provider returned an error."});
+    if(!upstream.ok) return res.status(upstream.status===401||upstream.status===403?503:502).json({error:upstream.status===401||upstream.status===403?"AI API key ကို စစ်ဆေးရန်လိုအပ်ပါသည်။":upstream.status===429?"AI ဝန်ဆောင်မှု ယာယီကန့်သတ်ထားပါသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။":"AI Provider မှ တုံ့ပြန်မှုမရပါ။ Render Logs ကို စစ်ဆေးရန်လိုအပ်ပါသည်။"});
     const reply=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"No response.";
     res.json({reply});
   } catch(e) { res.status(500).json({error:"Server error."}); }
