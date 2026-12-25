@@ -1,0 +1,28 @@
+const express=require("express");
+const app=express();
+app.use(express.json({limit:"20kb"}));
+app.post("/api/chat",async(req,res)=>{
+  try {
+    const key=process.env.GEMINI_API_KEY;
+    if(!key) return res.status(503).json({error:"AI service is not configured yet."});
+    const message=String(req.body.message||"").slice(0,5000);
+    if(!message.trim()) return res.status(400).json({error:"Message required"});
+    const mode=["chat","writer","translate","summary"].includes(req.body.mode)?req.body.mode:"chat";
+    const instruction={
+      chat:"You are Pyay AI, a safe and helpful multilingual assistant. Reply in the language the user uses.",
+      writer:"You are Pyay AI Writer. Help create original, clear writing.",
+      translate:"You are Pyay AI Translator. Translate faithfully; ask for a target language if unclear.",
+      summary:"You are Pyay AI. Summarize accurately without adding facts."
+    }[mode];
+    const upstream=await fetch("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key="+encodeURIComponent(key),{
+      method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents:[{parts:[{text:message}]}]})
+    });
+    const data=await upstream.json();
+    if(!upstream.ok) return res.status(502).json({error:"AI provider returned an error."});
+    const reply=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"No response.";
+    res.json({reply});
+  } catch(e) { res.status(500).json({error:"Server error."}); }
+});
+app.get("/health",(req,res)=>res.json({ok:true,service:"Pyay AI backend"}));
+app.listen(process.env.PORT||3000);
