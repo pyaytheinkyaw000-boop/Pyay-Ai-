@@ -16,7 +16,10 @@ app.use(express.json({limit:"20kb"}));
 app.post("/api/chat",async(req,res)=>{
   try {
     const key=process.env.GEMINI_API_KEY;
-    if(!key) return res.status(503).json({error:"AI service is not configured yet."});
+    if(!key) {
+      console.error("Gemini configuration error: GEMINI_API_KEY is missing");
+      return res.status(503).json({error:"AI service is not configured yet."});
+    }
     const message=String(req.body.message||"").slice(0,5000);
     if(!message.trim()) return res.status(400).json({error:"Message required"});
     const mode=["chat","writer","translate","summary"].includes(req.body.mode)?req.body.mode:"chat";
@@ -30,11 +33,28 @@ app.post("/api/chat",async(req,res)=>{
       method:"POST",headers:{"Content-Type":"application/json"},
       body:JSON.stringify({systemInstruction:{parts:[{text:instruction}]},contents:[{parts:[{text:message}]}]})
     });
-    const data=await upstream.json();
-    if(!upstream.ok) return res.status(upstream.status===401||upstream.status===403?503:502).json({error:upstream.status===401||upstream.status===403?"AI API key ကို စစ်ဆေးရန်လိုအပ်ပါသည်။":upstream.status===429?"AI ဝန်ဆောင်မှု ယာယီကန့်သတ်ထားပါသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။":"AI Provider မှ တုံ့ပြန်မှုမရပါ။ Render Logs ကို စစ်ဆေးရန်လိုအပ်ပါသည်။"});
+    const data=await upstream.json().catch(()=>({}));
+    if(!upstream.ok) {
+      console.error("Gemini API request failed",{
+        httpStatus:upstream.status,
+        providerStatus:data.error?.status||"unknown",
+        providerCode:data.error?.code||upstream.status,
+        providerMessage:data.error?.message||"No provider error message"
+      });
+      return res.status(upstream.status===401||upstream.status===403?503:502).json({
+        error:upstream.status===401||upstream.status===403
+          ?"AI API key ကို စစ်ဆေးရန်လိုအပ်ပါသည်။"
+          :upstream.status===429
+            ?"AI ဝန်ဆောင်မှု ယာယီကန့်သတ်ထားပါသည်။ ခဏစောင့်ပြီး ထပ်စမ်းပါ။"
+            :"AI Provider မှ တုံ့ပြန်မှုမရပါ။ Render Logs ကို စစ်ဆေးပါ။"
+      });
+    }
     const reply=data.candidates?.[0]?.content?.parts?.map(p=>p.text||"").join("")||"No response.";
     res.json({reply});
-  } catch(e) { res.status(500).json({error:"Server error."}); }
+  } catch(e) {
+    console.error("Pyay AI server error:",e?.message||"Unknown error");
+    res.status(500).json({error:"Server error."});
+  }
 });
 app.get("/health",(req,res)=>res.json({ok:true,service:"Pyay AI backend"}));
 app.listen(process.env.PORT||3000);
