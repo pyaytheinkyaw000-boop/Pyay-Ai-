@@ -1,5 +1,17 @@
 const express=require("express");
 const app=express();
+app.use((req,res,next)=>{
+  const origin=req.headers.origin;
+  const allowed="https://pyaytheinkyaw000-boop.github.io";
+  if(origin===allowed){
+    res.setHeader("Access-Control-Allow-Origin",allowed);
+    res.setHeader("Vary","Origin");
+    res.setHeader("Access-Control-Allow-Methods","GET,POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers","Content-Type");
+  }
+  if(req.method==="OPTIONS") return res.sendStatus(204);
+  next();
+});
 app.use(express.json({limit:"20kb"}));
 app.post("/api/chat",async(req,res)=>{
   try {
